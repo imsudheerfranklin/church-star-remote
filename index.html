@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Church Star Remote</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07080f;--card:#11131d;--line:#23263a;--ink:#f3f1ea;--mute:#9a9cae;--gold:#ffb43c;--red:#ff5a4f;--ok:#4fd18b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 40px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:22px;font-weight:600;margin:0}
+.pill{font-size:13px;padding:5px 12px;border-radius:99px;background:var(--card);border:1px solid var(--line);color:var(--mute)}
+.pill.on{color:var(--ok);border-color:#2a5b40}.pill.off{color:var(--red);border-color:#5b2a2a}
+.top{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:20px;margin-top:16px}
+@media(max-width:760px){.top{grid-template-columns:1fr}}
+.stage{background:#000;border-radius:18px;aspect-ratio:1/0.97;position:relative;overflow:hidden;border:1px solid var(--line)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.tag{position:absolute;left:12px;bottom:10px;font-size:12px;color:#8d8fa3}
+.now{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;display:flex;flex-direction:column;gap:14px}
+.lbl{font-size:13px;color:var(--mute)}
+.name{font-size:28px;font-weight:600;line-height:1.15}
+.sub{font-size:14px;color:var(--mute)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{font:inherit;color:var(--ink);background:#1a1d2b;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:8px 14px;cursor:pointer}
+button:hover{border-color:#3a3f5c}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button.big{flex:1;font-weight:600}
+button.power.on{background:#3a2a0c;border-color:var(--gold);color:var(--gold)}
+button.sel{border-color:var(--gold);color:var(--gold)}
+input[type=range]{flex:1;accent-color:var(--gold);height:44px}
+h2{font-size:17px;font-weight:600;margin:26px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.grid button{text-align:left;font-size:14px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.tabs button{flex:none}
+.note{font-size:13px;color:var(--mute);margin-top:22px}
+.err{color:var(--red);font-size:13px}
+</style></head><body>
+<div class="wrap">
+<header><h1>Church star remote</h1><span id="st" class="pill">Connecting…</span></header>
+<div class="top">
+ <div class="stage"><canvas id="cv"></canvas><div class="tag" id="tag">Preview of the current effect</div></div>
+ <div class="now">
+  <div><div class="lbl">Now playing</div><div class="name" id="nm">Waiting for the star…</div><div class="sub" id="nsub"></div></div>
+  <div class="row"><button id="pw" class="big power">Turn on</button><button id="nx" class="big">Next effect</button></div>
+  <div><div class="lbl">Brightness <span id="bv"></span></div><div class="row"><input id="br" type="range" min="1" max="255" step="1" value="200" aria-label="Brightness"></div></div>
+  <div class="sub" id="last"></div><div class="err" id="err"></div>
+ </div>
+</div>
+<form id="codef" style="display:none;margin-top:18px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px"><label for="code" class="lbl">Star code (only needed once on this phone)</label><div class="row" style="margin-top:8px"><input id="code" autocomplete="off" style="flex:1;font:16px Inter,sans-serif;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#0b0d16;color:var(--ink);padding:0 12px"><button>Save</button></div><div class="err" id="cerr"></div></form>
+<h2>Choose what plays</h2>
+<div class="tabs" id="tabs"></div>
+<div class="grid" id="list" style="margin-top:12px"></div>
+<p class="note">Changes reach the star in a second or two through an online relay, as long as the church internet is up. The picture is a preview of the effect, not a live camera. Timers still run on the star itself.</p>
+</div>
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+{
+const BROKER='wss://broker.hivemq.com:8884/mqtt';let TOPIC='';try{TOPIC=localStorage.getItem('starTopic')||''}catch(e){}
+const N={1:'The light is born',2:'Radiant gold',3:'Golden shimmer',4:'Star of Bethlehem',5:'Candlelight',6:'Silent night',7:'Comet chase',8:'Icicle drips',9:'Jingle bells',10:'Holy glow',11:'Fireworks',12:'Angels dance',13:'Juggle',14:'Sinelon rainbow',15:'Ocean noise',16:'Colour twinkles',17:'Dancing shadows',18:'Starry sky',19:'Rainbow ripples',20:'Lava lamp',21:'Pacifica',22:'Royal blue & gold',23:'Starburst',24:'Twinkling tips',25:'Halo',26:'Golden crown',27:'Pulse wave',28:'Comet orbit',29:'Twin orbit',30:'Breathing spokes',31:'Snow from the top',32:'Firefly night',33:'Gloria',34:'Manger glow',35:"Wise men's journey",36:'Ornament bounce',37:'Silver bells',38:'Nativity star',39:"Shepherds' night",40:'Joy to the world',41:'Tinsel',42:'Midnight mass',43:'Matrix rain',44:'Party strobe',45:'Ocean tide',46:'Sunrise',47:'Tron',48:'Sapphire night',49:'Knight Rider',50:'Silent pulse',51:'Bell toll',52:'Shooting star',53:'Halo rings',54:'Resurrection dawn',55:'Fill & drain',56:'Deep space',57:'Ping pong',58:'Domino',59:'Morse JOY',60:'Rain on glass',61:'Teal & gold',
+62:'2D · Lighthouse sweep',63:'2D · Twinkle crown',64:'2D · Snow sparkle',65:'2D · Rainbow spin',66:'2D · Christmas chase',
+99:'Star off',101:'Christmas Calm',102:'Christmas Festive',103:'All-season Elegant',104:'All-season Fun',105:'2D Dream (loop)',
+110:'Opening · Dawn bloom',111:'Opening · Petal unfold',112:'Opening · Ink spread',113:'Opening · Starlight gather',114:'Opening · Halo descend',115:'Opening · Clock sweep',116:'Opening · Mosaic fade',117:'Opening · Night to gold',
+120:'Show · Constellation',121:'Show · Spoke parade',122:'Show · Shards',123:'Show · Converge & explode',124:'Show · Spotlight search',125:'Show · Mosaic',126:'Show · 2D Dream',
+240:'2D · Starburst rings',241:'2D · Radial rainbow',242:'2D · Heartbeat',243:'2D · Comet burst',244:'2D · Ripple pond',245:'2D · Star on fire',246:'2D · Swirl',247:'2D · Plasma',248:'2D · Aurora star',249:'2D · Sun rays',250:'2D · Firework burst'};
+const STEPS=[[110,130,134],[111,135,142],[112,143,149],[113,150,153],[114,154,159],[115,160,172],[116,173,180],[117,181,185],[120,186,193],[121,194,200],[122,201,210],[123,211,219],[124,220,230],[125,231,235]];
+const parentOf=id=>{for(const [p,a,b] of STEPS)if(id>=a&&id<=b)return p;return null};
+const GROUPS=[['Playlists',[101,102,103,104,105]],['Openings',[110,111,112,113,114,115,116,117]],['Shows',[120,121,122,123,124,125,126]],['2D effects',[240,241,242,243,244,245,246,247,248,249,250,62,63,64,65,66]],['All effects',Array.from({length:61},(_,i)=>i+1)]];
+const ORDER=[...GROUPS[3][1],...GROUPS[4][1]];
+const $=id=>document.getElementById(id);
+let relay=false;let state={on:null,ps:null,bri:200,online:null},curGroup=0;
+function tabs(){$('tabs').innerHTML=GROUPS.map((g,i)=>`<button data-g="${i}" class="${i===curGroup?'sel':''}">${g[0]}</button>`).join('');list()}
+function list(){$('list').innerHTML=GROUPS[curGroup][1].map(id=>`<button data-p="${id}" class="${shownId()===id?'sel':''}">${esc(N[id])}</button>`).join('')}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shownId=()=>{const p=parentOf(state.ps);return p||state.ps};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;curGroup=+b.dataset.g;tabs()};
+$('list').onclick=e=>{const b=e.target.closest('button');if(!b)return;play(+b.dataset.p)};
+let cli=null;
+function send(obj){if(!cli||!cli.connected){$('err').textContent="Not connected to the relay yet. Try again in a moment.";return false}$('err').textContent='';cli.publish(TOPIC+'/api',JSON.stringify(obj));return true}
+function play(id){if(send({on:true,ps:id})){state.ps=id;state.on=true;$('last').textContent='Sent: '+N[id];render()}}
+$('pw').onclick=()=>{const on=!state.on;if(send({on})){state.on=on;render()}};
+$('nx').onclick=()=>{const i=ORDER.indexOf(shownId());play(ORDER[(i+1)%ORDER.length])};
+let bt;$('br').oninput=e=>{state.bri=+e.target.value;$('bv').textContent=Math.round(state.bri/2.55)+'%';clearTimeout(bt);bt=setTimeout(()=>send({bri:state.bri}),250)};
+function render(){const id=shownId();$('nm').textContent=state.on===null?'Waiting for the star…':!state.on?'Star is off':(id&&N[id])||(state.ps?'Preset '+state.ps:'Unknown effect');
+ const step=parentOf(state.ps);$('nsub').textContent=state.on&&step?'Step: '+N[state.ps]||'':'';
+ $('pw').textContent=state.on?'Turn off':'Turn on';$('pw').classList.toggle('on',state.on);
+ $('br').value=state.bri;$('bv').textContent=Math.round(state.bri/2.55)+'%';
+ const s=$('st');s.className='pill'+(state.online===true?' on':state.online===false?' off':'');s.textContent=state.online===true?'Star online':state.online===false?'Star offline':relay?'Relay connected':'Connecting…';
+ list();style=styleFor(id)}
+function parseV(x){const g=t=>{const m=x.match(new RegExp('<'+t+'>(-?\\d+)</'+t+'>'));return m?+m[1]:null};const ac=g('ac'),ps=g('ps');if(ac!==null){state.bri=ac||state.bri;state.on=ac>0}if(ps!==null&&ps>0)state.ps=ps;render()}
+function connect(){if(!TOPIC||!window.mqtt)return;try{cli=mqtt.connect(BROKER,{clientId:'starremote-'+Math.random().toString(16).slice(2,10),reconnectPeriod:3000,connectTimeout:8000})}catch(e){$('err').textContent='Could not load the relay connection. Check your internet.';return}
+ cli.on('connect',()=>{$('err').textContent='';relay=true;render();cli.subscribe([TOPIC+'/status',TOPIC+'/v',TOPIC+'/g',TOPIC],()=>{cli.publish(TOPIC+'/api',JSON.stringify({tt:0}))});setTimeout(()=>{if(state.online!==true&&state.on===null)$('err').textContent='Connected to the relay, but the star has not answered. Check MQTT is enabled on the star and the device topic matches your code.'},12000)});
+ cli.on('message',(t,m)=>{const s=m.toString();if(!t.endsWith('/api'))state.online=t.endsWith('/status')?s==='online':true;if(t.endsWith('/status'))state.online=s==='online';else if(t.endsWith('/v'))parseV(s);else if(t.endsWith('/g')){const v=+s;if(!isNaN(v)){state.on=v>0;if(v>0)state.bri=v}}render()});
+ cli.on('offline',()=>{state.online=null;render()});cli.on('error',()=>{$('err').textContent='Relay connection problem. Retrying…'})}
+$('codef').onsubmit=e=>{e.preventDefault();const v=$('code').value.trim();if(!/^[a-f0-9]{16}$/.test(v)){$('cerr').textContent='Enter the 16-character code exactly.';return}TOPIC='wled/zpfstar-'+v;try{localStorage.setItem('starTopic',TOPIC)}catch(e){}$('codef').style.display='none';if(cli)cli.end(true);connect()};
+$('code').oninput=()=>$('cerr').textContent='';
+if(!TOPIC){$('codef').style.display='block';$('err').textContent='Enter the star code below to connect.'}else if(window.mqtt)connect();else $('err').textContent='Could not load the relay library. Check your internet and reload.';
+const cv=$('cv'),ctx=cv.getContext('2d');let W=0,H=0,px=[];
+function geo(){const r=cv.getBoundingClientRect();W=cv.width=r.width*devicePixelRatio;H=cv.height=r.height*devicePixelRatio;const CX=W/2,CY=H*0.545,R=Math.min(W,H)*0.43,ri=R*0.382;
+ const P=(a,d)=>[CX+d*Math.cos(a*Math.PI/180),CY-d*Math.sin(a*Math.PI/180)];const TIP={top:90,rarm:18,rleg:-54,lleg:-126,larm:162},INN={ur:54,lr:-18,bot:-90,ll:-162,ul:126};
+ const vt=n=>n in TIP?P(TIP[n],R):P(INN[n],ri);px=[];const path=['bot','rleg','lr','rarm','ur','top','ul','larm','ll','lleg','bot'],cnt=[16,16,17,17,18,16,16,16,17,17];let v=0;
+ cnt.forEach((n,e)=>{const a=vt(path[e]),b=vt(path[e+1]);for(let k=0;k<n;k++){const t=(k+.5)/n;px.push({x:a[0]+(b[0]-a[0])*t,y:a[1]+(b[1]-a[1])*t,seg:'a'+(e>>1),mu:e%2===0?t:1-t,g:'arm',rim:v/166});v++}});
+ Object.entries({V1:'top',V2:'rarm',V3:'rleg',V4:'larm',V5:'lleg'}).forEach(([n,tp])=>{for(let j=0;j<23;j++){const q=P(TIP[tp],R*(j+.5)/23*.97);px.push({x:q[0],y:q[1],seg:n==='V5'?'V4':n,mu:j/22,g:'spoke'})}});
+ Object.entries({ur:'RA',ll:'RA',bot:'RA',lr:'RB',ul:'RB'}).forEach(([c,g])=>{for(let j=0;j<8;j++){const q=P(INN[c],ri*(j+.5)/8*.95);px.push({x:q[0],y:q[1],seg:g,mu:j/7,g:'ridge'})}});
+ dot=Math.max(2,R/48)}
+let dot=3;new ResizeObserver(geo).observe(cv);
+const hsv=(h,s,v)=>{h=((h%1)+1)%1;const i=Math.floor(h*6),f=h*6-i,p=v*(1-s),q=v*(1-f*s),t=v*(1-(1-f)*s);return [[v,t,p],[q,v,p],[p,v,t],[p,q,v],[t,p,v],[v,p,q]][i%6].map(x=>x*255)};
+const mix=(c,k)=>c.map(x=>x*Math.max(0,Math.min(1,k)));const G=[255,150,30];
+const hs=(s,i)=>{let h=0;for(const ch of s)h=(h*31+ch.charCodeAt(0))|0;return ((h^(i*2654435761))>>>0)%1000/1000};
+const FX={
+rings:(p,t)=>mix(G,Math.pow(Math.max(0,Math.sin((p.mu*3-t*1.2)*6.283)),3)),
+rainbow:(p,t)=>hsv(p.mu*.8-t*.3,1,1),
+heart:(p,t)=>{const ph=(t*1.1)%1;return mix([255,30,60],Math.min(1,Math.exp(-ph*9)+.7*(ph>.22)*Math.exp(-(ph-.22)*12)+.06))},
+comet:(p,t)=>{const h=(t*.6+hs(p.seg,1)*.7)%1.4,d=h-p.mu;return d>=0&&d<.35?mix([255,220,150],1-d/.35):[0,0,0]},
+ocean:(p,t)=>{const k=(Math.sin(p.mu*7-t*2)+Math.sin(p.mu*3-t*1.1+1))/4+.5;return [0,90+120*k,140+110*k]},
+fire:(p,t)=>{const k=Math.max(0,1-p.mu*1.1)*(.55+.45*(Math.sin(p.mu*13+t*9+hs(p.seg,2)*9)*.5+.5));return [255*Math.min(1,k*1.6),180*k*k,30*k**4]},
+swirl:(p,t)=>p.g==='arm'?hsv(p.rim-t*.25,1,1):p.g==='ridge'?[255,200,120]:mix(G,(Math.sin(t*3+p.mu*20)+1)/2),
+plasma:(p,t)=>hsv(Math.sin(p.mu*4+t)*.3+t*.1+hs(p.seg,3)*.2,.9,(Math.sin(p.mu*6-t*2)+1.3)/2.3),
+aurora:(p,t)=>{const k=(Math.sin(p.mu*5-t*1.5+hs(p.seg,4)*4)+1)/2;return [40+120*(1-k),220*k,140+100*(1-k)].map(x=>x*(.35+.65*k))},
+sun:(p,t)=>p.g==='arm'?mix([255,140,20],.43):p.g==='ridge'?[255,200,90]:(((p.mu*2-t*1.8)%1+1)%1<.4?[255,230,170]:[255,120,10]),
+fwork:(p,t)=>{const c=(t*.5+hs(p.seg,5))%1,d=Math.abs(p.mu-hs(p.seg,6));return d<c*.6?hsv(hs(p.seg,Math.floor(t*.5)),1,1-c):[0,0,0]},
+light:(p,t)=>{if(p.g!=='arm')return mix(G,.25);const d=((p.rim-t*.3)%1+1)%1;return mix([255,230,180],Math.max(.06,1-Math.min(d,1-d)*10))},
+crown:(p,t)=>{const w=Math.pow(Math.max(0,Math.sin(t*3+hs(p.seg,Math.floor(p.mu*30))*40)),12);return p.mu>.6?[255,210+45*w,150+105*w].map(x=>x*(.35+.65*w)):mix(G,.8)},
+snow:(p,t)=>{const s=Math.pow(Math.max(0,Math.sin(t*4+hs(p.seg,Math.floor(p.mu*40))*60)),20);return [30+225*s,60+195*s,140+115*s]},
+spin:(p,t)=>p.g==='arm'?hsv(p.rim+t*.3,1,1):hsv(t*.1,1,.9),
+tri:(p,t)=>[[230,20,20],[20,180,40],[255,160,30]][Math.floor(((p.mu*6-t*2)%3+3)%3)],
+breathe:(p,t)=>mix(G,.25+.75*(Math.sin(t*1.3)+1)/2),
+twinkle:(p,t)=>{const w=Math.pow(Math.max(0,Math.sin(t*2.5+hs(p.seg,Math.floor(p.mu*40))*50)),6);return mix([255,170,60],.3+.7*w)},
+blue:(p,t)=>{const k=(Math.sin(p.mu*5-t*1.2+hs(p.seg,7)*3)+1)/2;return mix([60+190*k*(p.g==='arm'),90+80*k,255],.5+.5*k)},
+off:()=>[0,0,0]};
+const MAP={240:'rings',241:'rainbow',242:'heart',243:'comet',244:'ocean',245:'fire',246:'swirl',247:'plasma',248:'aurora',249:'sun',250:'fwork',62:'light',63:'crown',64:'snow',65:'spin',66:'tri',105:'plasma',104:'rainbow',103:'blue',102:'fwork',101:'breathe'};
+function styleFor(id){if(!state.on||id===99)return 'off';if(MAP[id])return MAP[id];const n=(N[id]||'').toLowerCase();
+ const K=[['rainbow','rainbow'],['fire','fire'],['lava','fire'],['ocean','ocean'],['pacifica','ocean'],['tide','ocean'],['rain','blue'],['sapphire','blue'],['royal','blue'],['deep space','blue'],['teal','ocean'],['comet','comet'],['shooting','comet'],['orbit','comet'],['knight','comet'],['tron','comet'],['chase','comet'],['ping','comet'],['domino','comet'],['sinelon','comet'],['juggle','comet'],['snow','snow'],['icicle','snow'],['silver','snow'],['firework','fwork'],['party','fwork'],['strobe','fwork'],['confetti','fwork'],['halo','crown'],['crown','crown'],['tips','crown'],['sunrise','sun'],['dawn','sun'],['starburst','rings'],['ripple','rings'],['pulse','breathe'],['breath','breathe'],['bell','breathe'],['candle','breathe'],['glow','breathe'],['twinkl','twinkle'],['sky','twinkle'],['firefly','twinkle'],['tinsel','twinkle'],['shimmer','twinkle'],['constellation','twinkle'],['spoke','sun'],['clock','light'],['spotlight','light'],['mosaic','plasma'],['shard','plasma'],['converge','rings'],['petal','rings'],['ink','rings'],['night to gold','breathe'],['gather','twinkle']];
+ for(const [k,s] of K)if(n.includes(k))return s;return 'twinkle'}
+let style='off';
+function frame(ts){const t=ts/1000;ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);const f=FX[style]||FX.twinkle,b=.35+.65*state.bri/255;
+ for(const p of px){const c=f(p,t);ctx.fillStyle='rgb('+c.map(x=>Math.round(Math.max(0,Math.min(255,x*b)))).join(',')+')';ctx.beginPath();ctx.arc(p.x,p.y,dot,0,6.283);ctx.fill()}
+ requestAnimationFrame(frame)}
+tabs();render();requestAnimationFrame(frame);
+}
+</script></body></html>
